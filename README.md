@@ -19,20 +19,26 @@ Este módulo intercepta a mudança do campo `state` para `sale` e, em vez de ape
 | Arrastar qualquer card para **Cancelado** (se já confirmado) | Bloqueia com mensagem de erro orientando o usuário |
 | Qualquer outra movimentação | Comportamento padrão do Odoo |
 
+### Atenção: a interceptação não é só do Kanban
+
+O código não sabe se a gravação veio do arrasto. Ele sobrescreve o `write()` de `sale.order`, então as duas regras valem para **qualquer** gravação de `state`, venha de onde vier (tela, outro módulo, importação, API, script):
+
+- **Qualquer `write({'state': 'sale'})`** em pedido `draft` ou `sent` vira `action_confirm()`. Os **outros campos gravados no mesmo `write` são descartados** para esses pedidos: só a confirmação acontece, e o método devolve `True`. Quem precisa gravar campos e confirmar deve fazer em duas chamadas (gravar os campos, depois confirmar). Pedidos em outros estados recebem o `write` normal, com todos os campos.
+- **Qualquer `write({'state': 'cancel'})`** num conjunto que tenha ao menos um pedido já confirmado (`sale`) é recusado com `UserError`, para todos os pedidos do conjunto.
+
+A única saída é o contexto `kanban_confirm_in_progress=True`, que o próprio módulo usa ao chamar `action_confirm()` (ele só desliga a regra de confirmação, não a de cancelamento).
+
 ## Instalação
 
-1. Copie a pasta `sale_kanban_confirm` para o diretório `addons` do seu Odoo
-2. Reinicie o serviço Odoo:
-   ```bash
-   sudo systemctl restart odoo
-   # ou
-   sudo service odoo restart
-   ```
-3. Acesse o Odoo e ative o **Modo Desenvolvedor**:
+Na SoHome o módulo não é copiado à mão: o repositório está na organização GitHub `gruposohome` (desde 03/12/2026) e a imagem do Odoo é montada pelo repositório `docker-odoo` (GitLab `gitlab.gruposohome.com`, projeto `sohome/odoo-sohome`), que clona a branch `dev` (teste, 8071) ou `main` (produção, 8070) deste repositório. Mudança aqui só chega ao Odoo no próximo build/deploy do `docker-odoo`.
+
+Com o código na imagem, a instalação é a padrão do Odoo:
+
+1. Acesse o Odoo e ative o **Modo Desenvolvedor**:
    - Configurações → Ativar modo desenvolvedor
-4. Atualize a lista de aplicativos:
+2. Atualize a lista de aplicativos:
    - Aplicativos → Atualizar lista de apps
-5. Busque por **Sale Kanban Confirm** e clique em **Instalar**
+3. Busque por **Sale Kanban Confirm** e clique em **Instalar**
 
 ## Estrutura do Módulo
 
@@ -45,6 +51,7 @@ sale_kanban_confirm/
 │   └── sale_order.py                   # Override do write() para chamar action_confirm()
 ├── views/
 │   └── sale_order_kanban_view.xml      # Habilita drag-and-drop no Kanban
+├── tests/                              # Testes unitários e de integração
 └── README.md
 ```
 
